@@ -1,5 +1,6 @@
 // Sonic Escape relay on Cloudflare Workers: room codes for online multiplayer.
 // The same protocol as ../relay.js (the Render / Node version):
+
 const MAX_PLAYERS = 8;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O, easy to read out
 const SEAT_KEPT_MS = 20000;
@@ -156,13 +157,15 @@ export class Relay {
         if (!room || !(id >= 1)) return this.send(ws, { t: "error", msg: "That room has closed" });
         const key = code + ":" + id;
         const kept = this.away.has(key);
-        if (kept) { clearTimeout(this.away.get(key)); this.away.delete(key); }
         const old = room.players.get(id);
+        // In the room between runs someone new may have that number now
+        if (!kept && old && !room.started) return this.send(ws, { t: "error", msg: "Join with the room code instead" });
+        if (kept) { clearTimeout(this.away.get(key)); this.away.delete(key); }
         if (old && old !== ws) { try { old.close(1000, "replaced"); } catch (e) {} }
         const known = kept || !!old;
         room.players.set(id, ws);
         this.seat(ws, code, id);
-        this.send(ws, { t: "rejoined", code, id, ids: [...room.players.keys()], name: room.name, max: room.max });
+        this.send(ws, { t: "rejoined", code, id, ids: [...room.players.keys()], name: room.name, max: room.max, started: room.started });
         if (!known) this.broadcast(room, { t: "peer_join", id }, id);
       }
       return;
